@@ -128,6 +128,16 @@ Transaksi tidak dihapus. Pembatalan dicatat, stok dikembalikan, dan transaksi ya
 AI hanya dapat memilih produk yang ada dan stoknya tersedia. Server memvalidasi ulang harga, jumlah stok, dan total agar rekomendasi tidak melebihi anggaran. Pilihan masih bisa diubah petugas sebelum penjualan disimpan.
 
 Jika AI belum dikonfigurasi atau tidak dapat dihubungi, endpoint mengembalikan `fallback: true` beserta barang yang dapat dicari manual (`503`/`502`). Penjualan manual tetap dapat dilakukan.
+Pertanyaan yang tidak berkaitan dengan barang, stok, harga, belanja, atau transaksi koperasi ditolak dengan status `422` dan `out_of_scope: true`.
+
+Contoh penolakan:
+
+```json
+{
+  "message": "Pertanyaan di luar cakupan. Asisten ini hanya membantu soal barang, stok, harga, belanja, dan transaksi koperasi.",
+  "out_of_scope": true
+}
+```
 
 Konfigurasi opsional di `.env`:
 

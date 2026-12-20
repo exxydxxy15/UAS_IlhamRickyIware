@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Koperasi Sekolah - Inventaris & Kasir API (UAS 25781062)",
-    "description": "Jalankan berurutan. Collection menguji login session, barang, restock, stok tidak cukup, penjualan, pembatalan yang mengembalikan stok, riwayat barang, dan fallback AI.",
+    "description": "Jalankan berurutan. Collection menguji login session, barang, restock, stok tidak cukup, penjualan, pembatalan yang mengembalikan stok, riwayat barang, batas domain AI, dan fallback.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -205,7 +205,22 @@
       }
     },
     {
-      "name": "15 Logout",
+      "name": "15 Tolak pertanyaan di luar koperasi",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Pertanyaan di luar domain koperasi ditolak', function () {",
+        "  pm.response.to.have.status(422);",
+        "  pm.expect(pm.response.json().out_of_scope).to.eql(true);",
+        "});"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"need\":\"Apa ibu kota Jepang?\",\"budget\":30000}" },
+        "url": "{{baseUrl}}/api/ai/suggest"
+      }
+    },
+    {
+      "name": "16 Logout",
       "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
         "pm.test('Logout berhasil', function () {",
         "  pm.response.to.have.status(200);",

@@ -33,7 +33,7 @@ Import collection [Koperasi.postman_collection.json](postman/Koperasi.postman_co
 - Pembatalan tidak menghapus transaksi; stok dikembalikan dan alasan serta riwayat tetap tersimpan.
 - Daftar restock menandai stok yang sama dengan/di bawah batas minimum tiap barang.
 - Riwayat penjualan per barang dan riwayat pergerakan stok.
-- Rekomendasi AI mempertimbangkan kebutuhan dan anggaran, hanya menggunakan barang yang ada serta stok tersedia. Jika AI gagal/belum diatur, penjualan manual tetap dapat berjalan.
+- Rekomendasi AI mempertimbangkan kebutuhan dan anggaran, hanya menggunakan barang yang ada serta stok tersedia. Pertanyaan di luar domain koperasi ditolak. Jika AI gagal/belum diatur, penjualan manual tetap dapat berjalan.
 - Login session untuk pengurus/kasir; pembeli tidak menggunakan aplikasi.
 
 Fitur simpan-pinjam, bagi hasil, dan barcode tidak dimasukkan karena transkrip kasus menyatakan fokus saat ini adalah pengelolaan barang.

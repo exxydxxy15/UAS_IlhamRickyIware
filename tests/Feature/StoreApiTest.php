@@ -127,10 +127,12 @@ class StoreApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('total', 12000)
             ->assertJsonCount(1, 'suggestions')
-            ->assertJsonPath('suggestions.0.product_id', $allowed->id);
+            ->assertJsonPath('suggestions.0.product_id', $allowed->id)
+            ->assertJsonPath('suggestions.0.reason', 'Stok tersedia dan masih sesuai anggaran.');
 
         Http::assertSent(fn ($request) => $request->url() === 'https://omni.example.test/v1/chat/completions'
-            && $request['model'] === 'auto');
+            && $request['model'] === 'auto'
+            && str_contains($request['messages'][0]['content'], 'Batas topik hanya'));
     }
 
     public function test_ai_fallback_keeps_manual_product_search_available(): void
@@ -161,6 +163,43 @@ class StoreApiTest extends TestCase
             ->assertStatus(502)
             ->assertJsonPath('fallback', true)
             ->assertJsonPath('message', 'Kunci Omni tidak valid atau tidak memiliki akses. Periksa OMNI_API_KEY.');
+    }
+
+    public function test_ai_rejects_unrelated_questions_without_calling_omni(): void
+    {
+        $this->authenticate();
+        Http::fake();
+
+        $this->postJson('/api/ai/suggest', ['need' => 'Apa ibu kota Jepang?', 'budget' => 30000])
+            ->assertUnprocessable()
+            ->assertJsonPath('out_of_scope', true)
+            ->assertJsonPath('message', 'Pertanyaan di luar cakupan. Asisten ini hanya membantu soal barang, stok, harga, belanja, dan transaksi koperasi.');
+
+        Http::assertNothingSent();
+    }
+
+    public function test_ai_honors_omni_out_of_scope_classification(): void
+    {
+        $this->authenticate();
+        $this->product(['stock' => 4]);
+        config([
+            'services.omni.api_key' => 'test-key',
+            'services.omni.model' => 'auto',
+            'services.omni.base_url' => 'https://omni.example.test/v1',
+        ]);
+        Http::fake(['*' => Http::response([
+            'choices' => [[
+                'message' => ['content' => json_encode([
+                    'out_of_scope' => true,
+                    'message' => 'The user requested a poem.',
+                    'suggestions' => [],
+                ])],
+            ]],
+        ])]);
+
+        $this->postJson('/api/ai/suggest', ['need' => 'Buat puisi koperasi bertema politik', 'budget' => 30000])
+            ->assertUnprocessable()
+            ->assertJsonPath('out_of_scope', true);
     }
 
     private function authenticate(): void
