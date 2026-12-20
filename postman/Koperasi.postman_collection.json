@@ -1,0 +1,218 @@
+{
+  "info": {
+    "name": "Koperasi Sekolah - Inventaris & Kasir API (UAS 25781062)",
+    "description": "Jalankan berurutan. Collection menguji login session, barang, restock, stok tidak cukup, penjualan, pembatalan yang mengembalikan stok, riwayat barang, dan fallback AI.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8011" },
+    { "key": "productName", "value": "" },
+    { "key": "productId", "value": "" },
+    { "key": "saleId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1 Login pengurus",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Login berhasil dan session dibuat', function () {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json().user.username).to.eql('admin');",
+        "});"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"username\":\"admin\",\"password\":\"password\"}" },
+        "url": "{{baseUrl}}/api/login"
+      }
+    },
+    {
+      "name": "2 Cek session",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Session aktif', function () {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json().user.username).to.eql('admin');",
+        "});"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/api/session" }
+    },
+    {
+      "name": "3 Ringkasan dashboard",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Ringkasan inventaris tersedia', function () {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json().data.products.total).to.be.a('number');",
+        "  pm.expect(pm.response.json().data.monthly_sales).to.be.an('array');",
+        "});"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/api/dashboard" }
+    },
+    {
+      "name": "4 Cari barang berdasarkan nama",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Pencarian katalog berhasil', function () {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json().data).to.be.an('array');",
+        "});"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/api/products?search=Pulpen" }
+    },
+    {
+      "name": "5 Tambah barang uji",
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": [
+          "pm.collectionVariables.set('productName', 'Barang Uji ' + Date.now().toString().slice(-6));"
+        ] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Barang berhasil ditambahkan', function () {",
+          "  pm.response.to.have.status(201);",
+          "  pm.collectionVariables.set('productId', String(pm.response.json().data.id));",
+          "  pm.expect(pm.response.json().data.stock).to.eql(5);",
+          "});"
+        ] } }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"name\":\"{{productName}}\",\"category\":\"Alat tulis\",\"price\":5000,\"stock\":5,\"minimum_stock\":2}" },
+        "url": "{{baseUrl}}/api/products"
+      }
+    },
+    {
+      "name": "6 Detail barang dan riwayat stok awal",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('SKU dan pergerakan stok awal tersedia', function () {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json().data.sku).to.include('BRG-');",
+        "  pm.expect(pm.response.json().stock_movements.length).to.eql(1);",
+        "});"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/api/products/{{productId}}" }
+    },
+    {
+      "name": "7 Restock barang",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Stok berhasil ditambah', function () {",
+        "  pm.response.to.have.status(201);",
+        "  pm.expect(pm.response.json().data.stock).to.eql(7);",
+        "});"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"quantity\":2,\"note\":\"Restock uji Postman\"}" },
+        "url": "{{baseUrl}}/api/products/{{productId}}/restock"
+      }
+    },
+    {
+      "name": "8 Tolak penjualan melebihi stok",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Penjualan di atas stok ditolak', function () {",
+        "  pm.response.to.have.status(422);",
+        "  pm.expect(pm.response.json().message).to.include('melebihi stok');",
+        "});"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"items\":[{\"product_id\":\"{{productId}}\",\"quantity\":8}]}" },
+        "url": "{{baseUrl}}/api/sales"
+      }
+    },
+    {
+      "name": "9 Buat penjualan",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Transaksi berhasil dan stok tersimpan', function () {",
+        "  pm.response.to.have.status(201);",
+        "  pm.collectionVariables.set('saleId', String(pm.response.json().data.id));",
+        "  pm.expect(pm.response.json().data.total).to.eql('10000.00');",
+        "  pm.expect(pm.response.json().data.status).to.eql('selesai');",
+        "});"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"items\":[{\"product_id\":\"{{productId}}\",\"quantity\":2}]}" },
+        "url": "{{baseUrl}}/api/sales"
+      }
+    },
+    {
+      "name": "10 Baca riwayat transaksi",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Detail transaksi berisi snapshot barang', function () {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json().data.items[0].product_name).to.eql(pm.collectionVariables.get('productName'));",
+        "});"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/api/sales/{{saleId}}" }
+    },
+    {
+      "name": "11 Batalkan transaksi",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Transaksi tetap ada dan status dibatalkan', function () {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json().data.status).to.eql('dibatalkan');",
+        "});"
+      ] } }],
+      "request": {
+        "method": "PUT",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"reason\":\"Kasir salah input - uji Postman\"}" },
+        "url": "{{baseUrl}}/api/sales/{{saleId}}/cancel"
+      }
+    },
+    {
+      "name": "12 Pastikan stok kembali dan transaksi ada di riwayat barang",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Stok kembali dan riwayat pembatalan tersimpan', function () {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json().product.stock).to.eql(7);",
+        "  pm.expect(pm.response.json().data[0].status).to.eql('dibatalkan');",
+        "});"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/api/products/{{productId}}/history" }
+    },
+    {
+      "name": "13 Daftar barang yang perlu restock",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Endpoint batas stok per barang tersedia', function () {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json().data).to.be.an('array');",
+        "});"
+      ] } }],
+      "request": { "method": "GET", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/api/stock/low" }
+    },
+    {
+      "name": "14 Rekomendasi AI atau fallback manual",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Rekomendasi sesuai stok dan anggaran atau manual fallback tersedia', function () {",
+        "  pm.expect([200, 502, 503]).to.include(pm.response.code);",
+        "  const body = pm.response.json();",
+        "  if (body.suggestions) {",
+        "    pm.expect(body.total).to.be.at.most(30000);",
+        "    body.suggestions.forEach(item => pm.expect(item.quantity).to.be.above(0));",
+        "  } else {",
+        "    pm.expect(body.fallback).to.eql(true);",
+        "    pm.expect(body.products).to.be.an('array');",
+        "  }",
+        "});"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Accept", "value": "application/json" }, { "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"need\":\"Perlengkapan praktikum sederhana\",\"budget\":30000}" },
+        "url": "{{baseUrl}}/api/ai/suggest"
+      }
+    },
+    {
+      "name": "15 Logout",
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Logout berhasil', function () {",
+        "  pm.response.to.have.status(200);",
+        "  pm.expect(pm.response.json().message).to.include('Logout');",
+        "});"
+      ] } }],
+      "request": { "method": "POST", "header": [{ "key": "Accept", "value": "application/json" }], "url": "{{baseUrl}}/api/logout" }
+    }
+  ]
+}
