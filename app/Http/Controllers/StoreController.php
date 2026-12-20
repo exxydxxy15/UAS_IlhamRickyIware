@@ -378,7 +378,7 @@ class StoreController extends Controller
 
         if (!$apiKey || !$model) {
             return response()->json([
-                'message' => 'AI belum dikonfigurasi. Silakan cari barang dan susun pilihan secara manual.',
+                'message' => 'AI belum dikonfigurasi. Isi OMNI_API_KEY di .env, atau lanjutkan dengan pilihan manual.',
                 'fallback' => true,
                 'products' => $fallbackProducts,
             ], 503);
@@ -412,14 +412,23 @@ class StoreController extends Controller
         }
 
         if (!$response->successful()) {
+            $message = match ($response->status()) {
+                401, 403 => 'Kunci Omni tidak valid atau tidak memiliki akses. Periksa OMNI_API_KEY.',
+                429 => 'Batas penggunaan Omni tercapai. Silakan coba lagi nanti atau lanjutkan secara manual.',
+                default => 'Omni gagal memproses permintaan (HTTP ' . $response->status() . '). Silakan coba lagi atau lanjutkan secara manual.',
+            };
+
             return response()->json([
-                'message' => 'AI gagal memberi rekomendasi. Silakan lanjutkan pencarian manual.',
+                'message' => $message,
                 'fallback' => true,
                 'products' => $fallbackProducts,
             ], 502);
         }
 
         $content = $response->json('choices.0.message.content', '');
+        if (!is_string($content)) {
+            $content = '';
+        }
         if (preg_match('/\{[\s\S]*\}/', $content, $match)) {
             $content = $match[0];
         }

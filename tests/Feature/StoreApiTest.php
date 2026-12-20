@@ -107,7 +107,7 @@ class StoreApiTest extends TestCase
 
         config([
             'services.omni.api_key' => 'test-key',
-            'services.omni.model' => 'test-model',
+            'services.omni.model' => 'auto',
             'services.omni.base_url' => 'https://omni.example.test/v1',
         ]);
         Http::fake(['*' => Http::response([
@@ -128,6 +128,9 @@ class StoreApiTest extends TestCase
             ->assertJsonPath('total', 12000)
             ->assertJsonCount(1, 'suggestions')
             ->assertJsonPath('suggestions.0.product_id', $allowed->id);
+
+        Http::assertSent(fn ($request) => $request->url() === 'https://omni.example.test/v1/chat/completions'
+            && $request['model'] === 'auto');
     }
 
     public function test_ai_fallback_keeps_manual_product_search_available(): void
@@ -139,7 +142,25 @@ class StoreApiTest extends TestCase
         $this->postJson('/api/ai/suggest', ['need' => 'Pulpen untuk kelas', 'budget' => 20000])
             ->assertStatus(503)
             ->assertJsonPath('fallback', true)
+            ->assertJsonPath('message', 'AI belum dikonfigurasi. Isi OMNI_API_KEY di .env, atau lanjutkan dengan pilihan manual.')
             ->assertJsonFragment(['id' => $product->id]);
+    }
+
+    public function test_rejected_omni_key_returns_a_clear_fallback_message(): void
+    {
+        $this->authenticate();
+        $this->product(['stock' => 4]);
+        config([
+            'services.omni.api_key' => 'invalid-test-key',
+            'services.omni.model' => 'auto',
+            'services.omni.base_url' => 'https://omni.example.test/v1',
+        ]);
+        Http::fake(['*' => Http::response(['error' => 'Unauthorized'], 401)]);
+
+        $this->postJson('/api/ai/suggest', ['need' => 'Pulpen untuk kelas', 'budget' => 20000])
+            ->assertStatus(502)
+            ->assertJsonPath('fallback', true)
+            ->assertJsonPath('message', 'Kunci Omni tidak valid atau tidak memiliki akses. Periksa OMNI_API_KEY.');
     }
 
     private function authenticate(): void

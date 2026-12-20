@@ -100,6 +100,7 @@
     const closeModal = () => {
         modal.classList.remove('open');
         modal.setAttribute('aria-hidden', 'true');
+        modal.querySelector('.modal-card').classList.remove('ai-chat-modal');
         modalBody.innerHTML = '';
     };
     const formField = (label, name, type = 'text', options = {}) => {
@@ -335,47 +336,158 @@
     };
 
     const showAiForm = () => {
-        openModal('Bantu pilih barang', 'REKOMENDASI AI', modalForm(`
-            ${formField('Kebutuhan pembeli', 'need', 'textarea', { full: true, max: 1000, value: 'Besok praktikum, saya butuh perlengkapan penting.' })}
-            ${formField('Anggaran maksimal (Rp)', 'budget', 'number', { min: 1, step: 1000, value: 30000 })}`, 'Cari rekomendasi'));
-        modalBody.querySelector('form').addEventListener('submit', async (event) => {
+        modal.querySelector('.modal-card').classList.add('ai-chat-modal');
+        openModal('Chat rekomendasi belanja', 'ASISTEN KOPERASI', `
+            <div class="ai-chat">
+                <div class="ai-chat-log" id="aiChatLog" aria-live="polite"></div>
+                <form class="ai-chat-form" id="aiChatForm">
+                    <label class="ai-budget-field" for="aiBudget">Anggaran total pembeli
+                        <input class="form-control" id="aiBudget" name="budget" type="number" min="1" max="100000000" step="1" value="30000" required>
+                    </label>
+                    <label class="ai-need-field" for="aiNeed">Kebutuhan pembeli
+                        <textarea class="form-control" id="aiNeed" name="need" maxlength="1000" placeholder="Contoh: perlengkapan praktikum sederhana" required></textarea>
+                    </label>
+                    <div class="ai-chat-actions"><span>Saran hanya memakai barang yang tersedia.</span><button class="button button-primary" type="submit">Kirim pertanyaan <span>→</span></button></div>
+                </form>
+            </div>`);
+
+        const chatLog = modalBody.querySelector('#aiChatLog');
+        const appendMessage = (message) => {
+            const index = messages.push(message) - 1;
+            const suggestions = Array.isArray(message.suggestions) ? message.suggestions : [];
+            const products = Array.isArray(message.products) ? message.products.slice(0, 6) : [];
+            const suggestionsMarkup = suggestions.length ? `
+                <div class="ai-chat-result">
+                    <ul>${suggestions.map((item) => `<li><strong>${esc(item.name)}</strong><span>${esc(item.category)} · ${item.quantity} × ${money(item.unit_price)} = ${money(item.subtotal)}</span><small>${esc(item.reason || '')}</small></li>`).join('')}</ul>
+                    <div class="ai-chat-total">Total saran <strong>${money(message.total)}</strong></div>
+                    <button class="button button-primary button-small" type="button" data-ai-apply="${index}">Tambahkan saran ke keranjang</button>
+                </div>` : '';
+            const productsMarkup = products.length ? `
+                <div class="ai-chat-products"><strong>Barang tersedia untuk pilihan manual</strong>
+                    ${products.map((item) => `<span>${esc(item.name)} · ${item.stock} stok · ${money(item.price)}</span>`).join('')}
+                </div>` : '';
+
+            chatLog.insertAdjacentHTML('beforeend', `
+                <div class="ai-chat-message ${message.role === 'user' ? 'user' : 'assistant'}">
+                    <span>${message.role === 'user' ? 'Anda' : 'Asisten koperasi'}</span>
+                    <p>${esc(message.text)}</p>${suggestionsMarkup}${productsMarkup}
+                </div>`);
+            chatLog.scrollTop = chatLog.scrollHeight;
+
+            const applyButton = chatLog.querySelector(`[data-ai-apply="${index}"]`);
+            applyButton?.addEventListener('click', async () => {
+                applyButton.disabled = true;
+                try {
+                    const budget = Number(modalBody.querySelector('[name="budget"]').value);
+                    const catalog = await api('/products?available=1');
+                    const nextCart = posCart.map((item) => ({ ...item }));
+
+                    for (const suggestion of suggestions) {
+                        const product = catalog.data.find((item) => item.id === suggestion.product_id);
+                        if (!product) throw new Error(`${suggestion.name} tidak lagi tersedia. Cari ulang barang sebelum transaksi.`);
+                        const existing = nextCart.find((item) => item.id === product.id);
+                        const quantity = (existing?.quantity || 0) + suggestion.quantity;
+                        if (quantity > product.stock) throw new Error(`Stok ${product.name} berubah. Minta rekomendasi ulang.`);
+                        if (existing) {
+                            existing.quantity = quantity;
+                            existing.stock = product.stock;
+                            existing.price = Number(product.price);
+                        } else {
+                            nextCart.push({
+                                id: product.id,
+                                name: product.name,
+                                sku: product.sku,
+                                price: Number(product.price),
+                                stock: product.stock,
+                                quantity: suggestion.quantity,
+                            });
+                        }
+                    }
+
+                    const total = nextCart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+                    if (total > budget) throw new Error('Total keranjang dan saran melebihi anggaran. Ubah pilihan atau anggaran dahulu.');
+                    posCart = nextCart;
+                    posBudget = budget;
+                    closeModal();
+                    showToast('Saran ditambahkan. Periksa dan ubah keranjang sebelum menyimpan penjualan.');
+                    await renderPointOfSale();
+                } catch (error) {
+                    applyButton.disabled = false;
+                    appendMessage({ role: 'assistant', text: error.message });
+                }
+            });
+        };
+
+        const messages = [];
+        appendMessage({
+            role: 'assistant',
+            text: 'Ceritakan kebutuhan pembeli dan anggaran totalnya. Saya akan menyarankan barang yang ada di stok; pilihan tidak akan dijual sebelum Anda memeriksanya.',
+        });
+
+        modalBody.querySelector('#aiChatForm').addEventListener('submit', async (event) => {
             event.preventDefault();
-            const data = Object.fromEntries(new FormData(event.currentTarget).entries());
-            const button = event.currentTarget.querySelector('[type="submit"]');
+            const form = event.currentTarget;
+            const needInput = form.querySelector('[name="need"]');
+            const budgetInput = form.querySelector('[name="budget"]');
+            const need = needInput.value.trim();
+            const budget = Number(budgetInput.value);
+            const cartTotal = posCart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+            const remainingBudget = budget - cartTotal;
+            const button = form.querySelector('[type="submit"]');
+
+            if (remainingBudget <= 0) {
+                appendMessage({ role: 'assistant', text: 'Anggaran sudah habis oleh barang di keranjang. Kurangi pilihan atau masukkan anggaran yang lebih besar.' });
+                return;
+            }
+
+            appendMessage({ role: 'user', text: `${need}\nAnggaran: ${money(budget)}` });
             button.disabled = true;
-            button.textContent = 'Mencari...';
+            button.innerHTML = 'Menyusun saran...';
+            chatLog.insertAdjacentHTML('beforeend', '<div class="ai-chat-thinking" role="status">Memeriksa katalog dan stok...</div>');
             try {
                 const response = await fetch('/api/ai/suggest', {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
-                    body: JSON.stringify(data),
+                    body: JSON.stringify({ need, budget: remainingBudget }),
                 });
-                const body = await response.json();
-                if (!response.ok || body.fallback) {
-                    closeModal();
-                    showToast(body.message || 'AI tidak tersedia. Silakan pilih barang secara manual.');
+                const body = await response.json().catch(() => ({}));
+                chatLog.querySelector('.ai-chat-thinking')?.remove();
+
+                if (response.status === 401) {
+                    window.location.assign('/');
                     return;
                 }
-                const catalog = await api('/products?available=1');
-                posProducts = catalog.data;
-                const suggestions = body.suggestions.map((suggestion) => {
-                    const product = posProducts.find((item) => item.id === suggestion.product_id);
-                    return product ? { id: product.id, name: product.name, sku: product.sku, price: Number(product.price), stock: product.stock, quantity: suggestion.quantity } : null;
-                }).filter(Boolean);
-                if (!suggestions.length) {
-                    closeModal();
-                    showToast('Tidak ada rekomendasi yang sesuai anggaran. Silakan pilih barang manual.');
-                    return;
+
+                const validationError = Object.values(body.errors || {}).flat()[0];
+                if (!response.ok && !body.fallback) {
+                    appendMessage({ role: 'assistant', text: validationError || body.message || 'Permintaan gagal. Periksa kebutuhan dan anggaran lalu coba lagi.' });
+                } else if (body.fallback) {
+                    appendMessage({
+                        role: 'assistant',
+                        text: `${body.message || 'AI sedang tidak tersedia.'} Penjualan manual tetap bisa dilakukan.`,
+                        products: body.products || [],
+                    });
+                } else if (!Array.isArray(body.suggestions)) {
+                    appendMessage({ role: 'assistant', text: 'Format jawaban AI tidak dikenali. Silakan coba lagi atau pilih barang manual.' });
+                } else if (body.suggestions.length === 0) {
+                    appendMessage({ role: 'assistant', text: 'Belum ada saran yang cocok dengan kebutuhan, stok, dan sisa anggaran. Coba ubah kebutuhan atau cari barang manual.' });
+                } else {
+                    appendMessage({
+                        role: 'assistant',
+                        text: 'Berikut saran dari katalog koperasi. Periksa dulu, lalu tambahkan ke keranjang jika sesuai.',
+                        suggestions: body.suggestions,
+                        total: body.total,
+                    });
                 }
-                posCart = suggestions;
-                posBudget = Number(body.budget);
-                closeModal();
-                showToast(`Rekomendasi siap ditinjau · total ${money(body.total)}. Pilihan masih bisa diubah.`);
-                await renderPointOfSale();
             } catch (error) {
-                closeModal();
-                showToast(`${error.message} Silakan cari barang secara manual.`);
+                chatLog.querySelector('.ai-chat-thinking')?.remove();
+                appendMessage({ role: 'assistant', text: `Permintaan gagal dikirim: ${error.message || 'periksa koneksi aplikasi lalu coba lagi.'}` });
+            } finally {
+                button.disabled = false;
+                button.innerHTML = 'Kirim pertanyaan <span>→</span>';
+                needInput.value = '';
+                needInput.focus();
             }
         });
     };

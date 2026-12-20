@@ -133,7 +133,7 @@ Konfigurasi opsional di `.env`:
 
 ```dotenv
 OMNI_API_KEY=isi_api_key
-OMNI_MODEL=nama_model
+OMNI_MODEL=auto
 OMNI_BASE_URL=https://omni.ib-center.com/v1
 ```
 

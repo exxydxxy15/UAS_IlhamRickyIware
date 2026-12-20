@@ -42,7 +42,7 @@ Fitur simpan-pinjam, bagi hasil, dan barcode tidak dimasukkan karena transkrip k
 
 SQLite dipakai di `.env` lokal agar demo cepat dijalankan. Untuk MySQL/MariaDB, buat database `koperasi`, atur `DB_CONNECTION=mysql`, `DB_DATABASE`, `DB_USERNAME`, dan `DB_PASSWORD` di `.env`, lalu jalankan `php artisan migrate:fresh --seed`.
 
-AI bersifat opsional. Isi `OMNI_API_KEY`, `OMNI_MODEL`, dan bila perlu `OMNI_BASE_URL` di `.env`. Tanpa konfigurasi AI, endpoint memberi status fallback dan katalog stok tersedia untuk pencarian manual.
+AI bersifat opsional. Isi `OMNI_API_KEY` di `.env`; model OmniRoute memakai `auto` dan URL bawaan `https://omni.ib-center.com/v1`. Jika key ditolak, panel chat menampilkan penyebab dan barang yang bisa dipilih manual. Jangan commit file `.env`.
 
 ## Pengujian
 

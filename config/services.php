@@ -33,7 +33,7 @@ return [
 
     'omni' => [
         'api_key' => env('OMNI_API_KEY'),
-        'model' => env('OMNI_MODEL'),
+        'model' => env('OMNI_MODEL', 'auto'),
         'base_url' => env('OMNI_BASE_URL', 'https://omni.ib-center.com/v1'),
     ],
 
